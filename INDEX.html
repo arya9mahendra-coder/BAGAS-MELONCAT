@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Katak Pintar PJOK Kelas 5</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden; /* Mencegah scroll pada saat bermain */
+            background-color: #0f172a; /* Warna slate-900 untuk background luar */
+            font-family: 'Inter', sans-serif;
+            touch-action: none; /* Mencegah pull-to-refresh di HP */
+            user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* UI Overlays */
+        .ui-layer {
+            position: absolute;
+            z-index: 10;
+            width: 100%;
+            max-width: 800px;
+            padding: 1rem;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #menu-screen {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            border-radius: 1rem;
+            padding: 2rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            text-align: center;
+            border: 2px solid #38bdf8;
+            max-width: 90%;
+            z-index: 20;
+        }
+
+        #hud {
+            top: 0;
+            flex-direction: row;
+            justify-content: space-between;
+            pointer-events: none; /* Agar tidak menghalangi klik ke canvas jika ada */
+        }
+
+        #question-panel {
+            bottom: 2rem;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+            border-top: 5px solid #22c55e;
+            transform: translateY(150%);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 15;
+            width: 95%;
+            max-width: 700px;
+            pointer-events: auto;
+        }
+        
+        #question-panel.active {
+            transform: translateY(0);
+        }
+
+        .btn-option {
+            transition: all 0.2s ease;
+            transform-origin: center;
+        }
+        .btn-option:active {
+            transform: scale(0.95);
+        }
+        .btn-option:hover {
+            filter: brightness(1.1);
+        }
+
+        /* Animasi Kemenangan/Kekalahan */
+        #result-screen {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            text-align: center;
+            z-index: 30;
+            border: 4px solid;
+            width: 90%;
+            max-width: 400px;
+        }
+
+        .rain-drop {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.6);
+            width: 2px;
+            height: 10px;
+            pointer-events: none;
+        }
+
+        /* Custom scrollbar untuk soal jika panjang */
+        #question-text {
+            max-height: 20vh;
+            overflow-y: auto;
+        }
+        
+        .floating {
+            animation: float 3s ease-in-out infinite;
+        }
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Canvas untuk Game 2D -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Layar Menu Utama -->
+    <div id="menu-screen" class="ui-layer">
+        <h1 class="text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500 mb-2 drop-shadow-lg">
+            Katak Pintar PJOK
+        </h1>
+        <p class="text-slate-300 mb-6 text-sm md:text-base">Jawab soal PJOK Kelas 5 untuk membantu katak menyeberang sungai!</p>
+        
+        <div class="space-y-4 w-full max-w-xs mx-auto">
+            <button id="btn-start" class="w-full bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 text-white font-bold py-3 px-6 rounded-full shadow-lg transform transition hover:scale-105 border-b-4 border-green-800">
+                Mulai Main
+            </button>
+            <button id="btn-fullscreen" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-semibold py-2 px-6 rounded-full shadow transition border-b-4 border-slate-900 flex items-center justify-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 256 256"><path d="M224,48V96a8,8,0,0,1-16,0V56H160a8,8,0,0,1,0-16h48A16,16,0,0,1,224,48ZM96,200H48V152a8,8,0,0,0-16,0v48a16,16,0,0,0,16,16H96a8,8,0,0,0,0-16Zm112-56a8,8,0,0,0-8,8v48H152a8,8,0,0,0,0,16h48a16,16,0,0,0,16-16V152A8,8,0,0,0,208,144ZM48,104H48a8,8,0,0,0,8-8V48h48a8,8,0,0,0,0-16H48A16,16,0,0,0,32,48V96A8,8,0,0,0,48,104Z"></path></svg>
+                Layar Penuh
+            </button>
+            <div class="flex items-center justify-center space-x-2 mt-4">
+                <label class="text-slate-300 text-sm flex items-center cursor-pointer">
+                    <input type="checkbox" id="toggle-sound" checked class="mr-2 h-4 w-4 rounded text-green-500 focus:ring-green-500 bg-slate-800 border-slate-600">
+                    Suara Aktif
+                </label>
+            </div>
+        </div>
+        
+        <div class="mt-8 text-xs text-slate-500 flex justify-between items-center w-full px-4">
+             <span>Level: Kelas 5 SD</span>
+             <span>Materi: Lengkap</span>
+        </div>
+    </div>
+
+    <!-- Heads Up Display (Skor dll) -->
+    <div id="hud" class="ui-layer" style="display: none;">
+        <div class="bg-slate-800/80 backdrop-blur px-4 py-2 rounded-lg border border-slate-700 flex items-center shadow-md">
+            <span class="text-slate-300 text-sm font-bold mr-2">SKOR:</span>
+            <span id="score-display" class="text-yellow-400 text-xl font-black">0</span>
+        </div>
+        <div class="bg-slate-800/80 backdrop-blur px-4 py-2 rounded-lg border border-slate-700 flex flex-col items-end shadow-md">
+            <div class="text-xs text-slate-400 font-semibold mb-1">PROGRES</div>
+            <div class="w-24 h-3 bg-slate-700 rounded-full overflow-hidden">
+                <div id="progress-bar" class="h-full bg-green-500 w-0 transition-all duration-300"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Panel Pertanyaan -->
+    <div id="question-panel" class="ui-layer absolute pb-6">
+        <div class="w-full flex justify-between items-center mb-3">
+             <span id="category-badge" class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-0.5 rounded border border-blue-400">Kategori</span>
+             <span id="timer-display" class="text-red-500 font-mono font-bold text-lg bg-red-100 px-2 rounded-md border border-red-200">15</span>
+        </div>
+        
+        <h2 id="question-text" class="text-lg md:text-xl font-bold text-slate-800 text-center mb-6 w-full px-2">
+            Pertanyaan akan muncul di sini?
+        </h2>
+        
+        <div id="options-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full">
+            <!-- Tombol Opsi akan di-generate di sini -->
+        </div>
+    </div>
+
+    <!-- Layar Hasil -->
+    <div id="result-screen">
+        <h2 id="result-title" class="text-3xl font-bold mb-2">Selesai!</h2>
+        <div class="my-6">
+            <p class="text-slate-300">Skor Akhir Anda:</p>
+            <p id="result-score" class="text-5xl font-black text-yellow-400 drop-shadow-md">0</p>
+        </div>
+        <p id="result-message" class="text-lg mb-6"></p>
+        <button id="btn-restart" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-full shadow-lg border-b-4 border-blue-900 transition active:scale-95">
+            Main Lagi
+        </button>
+    </div>
+
+</div>
+
+<script>
+    // --- BANK SOAL PJOK KELAS 5 ---
+    const bankSoal = [
+        // Gerak Lokomotor, Nonlokomotor, Manipulatif
+        { q: "Gerakan berpindah tempat disebut gerak...", opts: ["Lokomotor", "Nonlokomotor", "Manipulatif", "Kombinasi"], a: 0, c: "Dasar Gerak" },
+        { q: "Menekuk lutut tanpa berpindah tempat adalah contoh gerak...", opts: ["Lokomotor", "Nonlokomotor", "Manipulatif", "Irama"], a: 1, c: "Dasar Gerak" },
+        { q: "Menendang bola merupakan contoh gerak...", opts: ["Lokomotor", "Nonlokomotor", "Manipulatif", "Bebas"], a: 2, c: "Dasar Gerak" },
+        { q: "Kombinasi gerak lari dan menendang bola sering terjadi dalam permainan...", opts: ["Bola Basket", "Bola Voli", "Sepak Bola", "Kasti"], a: 2, c: "Kombinasi Gerak" },
+        
+        // Permainan Bola Besar (Sepak Bola, Voli, Basket)
+        { q: "Jumlah pemain satu regu dalam permainan sepak bola adalah...", opts: ["5 orang", "9 orang", "11 orang", "12 orang"], a: 2, c: "Bola Besar" },
+        { q: "Induk organisasi sepak bola di Indonesia adalah...", opts: ["PSSI", "PBVSI", "PERBASI", "PBSI"], a: 0, c: "Bola Besar" },
+        { q: "Gerakan mengoper bola dalam bola voli disebut...", opts: ["Dribbling", "Passing", "Shooting", "Smash"], a: 1, c: "Bola Besar" },
+        { q: "Tujuan utama permainan bola basket adalah...", opts: ["Memukul bola jauh", "Memasukkan bola ke keranjang lawan", "Mencetak gol ke gawang", "Melewati net"], a: 1, c: "Bola Besar" },
+        { q: "Pukulan menukik tajam dan keras dalam bola voli dinamakan...", opts: ["Servis", "Passing", "Smash / Spike", "Block"], a: 2, c: "Bola Besar" },
+        
+        // Permainan Bola Kecil (Kasti, Rounders)
+        { q: "Permainan kasti menggunakan bola...", opts: ["Kecil", "Sedang", "Besar", "Sangat besar"], a: 0, c: "Bola Kecil" },
+        { q: "Salah satu alat pemukul dalam permainan kasti terbuat dari...", opts: ["Besi", "Plastik", "Kayu", "Karet"], a: 2, c: "Bola Kecil" },
+        { q: "Teknik melempar bola kasti yang menyusur tanah disebut lemparan...", opts: ["Melambung", "Mendatar", "Menyusur tanah / Menggelinding", "Menukik"], a: 2, c: "Bola Kecil" },
+        { q: "Permainan rounders hampir sama dengan permainan...", opts: ["Sepak bola", "Bola voli", "Kasti", "Bulu tangkis"], a: 2, c: "Bola Kecil" },
+        
+        // Atletik (Jalan, Lari, Lompat, Lempar)
+        { q: "Olahraga atletik disebut juga sebagai...", opts: ["Ibu dari segala cabang olahraga", "Olahraga termahal", "Olahraga rekreasi", "Olahraga beladiri"], a: 0, c: "Atletik" },
+        { q: "Start yang digunakan pada lomba lari jarak pendek (sprint) adalah...", opts: ["Start berdiri", "Start melayang", "Start jongkok", "Start duduk"], a: 2, c: "Atletik" },
+        { q: "Lompat jauh bertujuan untuk...", opts: ["Melompat setinggi-tingginya", "Melompat sejauh-jauhnya", "Berlari secepat-cepatnya", "Melempar sejauh-jauhnya"], a: 1, c: "Atletik" },
+        { q: "Gaya jongkok, gaya dada, dan gaya bebas adalah istilah dalam olahraga...", opts: ["Atletik", "Senam", "Renang", "Bela diri"], a: 2, c: "Renang" },
+        
+        // Pencak Silat / Bela Diri
+        { q: "Sikap dasar yang penting dalam pencak silat untuk pertahanan adalah...", opts: ["Sikap lari", "Sikap kuda-kuda", "Sikap tidur", "Sikap duduk"], a: 1, c: "Bela Diri" },
+        { q: "Tangkisan dalam pencak silat berguna untuk...", opts: ["Menyerang lawan", "Menghindari pukulan / Membendung serangan", "Mengejek lawan", "Memulai pertandingan"], a: 1, c: "Bela Diri" },
+        
+        // Kebugaran Jasmani
+        { q: "Latihan push-up bertujuan untuk melatih kekuatan otot...", opts: ["Kaki", "Lengan dan dada", "Leher", "Perut"], a: 1, c: "Kebugaran" },
+        { q: "Latihan sit-up berguna untuk melatih otot...", opts: ["Tangan", "Punggung", "Perut", "Kaki"], a: 2, c: "Kebugaran" },
+        { q: "Kemampuan jantung dan paru-paru bekerja lama tanpa kelelahan berarti disebut...", opts: ["Kekuatan", "Kecepatan", "Kelenturan", "Daya tahan"], a: 3, c: "Kebugaran" },
+        
+        // Senam Lantai & Irama
+        { q: "Gerakan berguling ke depan disebut juga...", opts: ["Back roll", "Forward roll", "Handstand", "Kayang"], a: 1, c: "Senam Lantai" },
+        { q: "Senam yang diiringi oleh musik atau ketukan disebut senam...", opts: ["Lantai", "Ketangkasan", "Irama / Ritmik", "Militer"], a: 2, c: "Senam" },
+        
+        // Renang & Keselamatan Air
+        { q: "Gaya renang yang gerakannya menyerupai katak adalah gaya...", opts: ["Dada", "Bebas", "Punggung", "Kupu-kupu"], a: 0, c: "Renang" },
+        { q: "Sebelum berenang, sebaiknya melakukan...", opts: ["Makan berat", "Tidur", "Pemanasan", "Minum es"], a: 2, c: "Renang" },
+        
+        // Kesehatan & Penyakit Menular
+        { q: "Penyakit Demam Berdarah Dengue (DBD) ditularkan melalui gigitan nyamuk...", opts: ["Anopheles", "Aedes aegypti", "Culex", "Lalat tsetse"], a: 1, c: "Kesehatan" },
+        { q: "Cara mencegah penyakit menular adalah dengan menjaga kebersihan diri dan...", opts: ["Lingkungan", "Uang", "Pakaian orang lain", "Mainan"], a: 0, c: "Kesehatan" },
+        { q: "Narkoba sangat berbahaya karena dapat menyebabkan...", opts: ["Kecerdasan", "Kecanduan dan kerusakan saraf", "Kekuatan fisik bertambah", "Cepat kaya"], a: 1, c: "Bahaya Narkoba" }
+    ];
+
+    // Mengacak soal
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    // --- SISTEM AUDIO ---
+    const AudioSys = {
+        enabled: true,
+        bgmSynth: null,
+        sfxSynth: null,
+        noiseSynth: null,
+        loop: null,
+        initialized: false,
+
+        init: async function() {
+            if (this.initialized) return;
+            
+            await Tone.start();
+            
+            // SFX Synth (untuk suara melompat, salah, benar)
+            this.sfxSynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "triangle" },
+                envelope: { attack: 0.01, decay: 0.1, sustain: 0.1, release: 1 }
+            }).toDestination();
+            this.sfxSynth.volume.value = -5;
+
+            // Noise untuk cipratan air
+            this.noiseSynth = new Tone.NoiseSynth({
+                noise: { type: "white" },
+                envelope: { attack: 0.005, decay: 0.2, sustain: 0, release: 0.2 }
+            }).toDestination();
+            this.noiseSynth.volume.value = -10;
+
+            // BGM Synth (melodi ceria 8-bit style)
+            this.bgmSynth = new Tone.PolySynth(Tone.Synth, {
+                oscillator: { type: "square" },
+                envelope: { attack: 0.05, decay: 0.2, sustain: 0.2, release: 1 }
+            }).toDestination();
+            this.bgmSynth.volume.value = -20;
+
+            this.initialized = true;
+        },
+
+        playBGM: function() {
+            if (!this.enabled || !this.initialized) return;
+            
+            const melody = [
+                {"time": 0, "note": "C4", "dur": "8n"},
+                {"time": "0:0:2", "note": "E4", "dur": "8n"},
+                {"time": "0:1", "note": "G4", "dur": "8n"},
+                {"time": "0:1:2", "note": "C5", "dur": "4n"},
+                {"time": "0:2:2", "note": "G4", "dur": "8n"},
+                {"time": "0:3", "note": "E4", "dur": "8n"},
+                
+                {"time": "1:0", "note": "D4", "dur": "8n"},
+                {"time": "1:0:2", "note": "F4", "dur": "8n"},
+                {"time": "1:1", "note": "A4", "dur": "8n"},
+                {"time": "1:1:2", "note": "D5", "dur": "4n"},
+                {"time": "1:2:2", "note": "A4", "dur": "8n"},
+                {"time": "1:3", "note": "F4", "dur": "8n"}
+            ];
+
+            const part = new Tone.Part((time, value) => {
+                this.bgmSynth.triggerAttackRelease(value.note, value.dur, time);
+            }, melody);
+
+            part.loop = true;
+            part.loopEnd = "2m"; // 2 measures
+            Tone.Transport.start();
+            part.start(0);
+            this.loop = part;
+        },
+
+        stopBGM: function() {
+            Tone.Transport.stop();
+            if(this.loop) this.loop.stop();
+        },
+
+        playJump: function() {
+            if (!this.enabled || !this.initialized) return;
+            this.sfxSynth.triggerAttackRelease("C5", "16n");
+            setTimeout(() => this.sfxSynth.triggerAttackRelease("E5", "8n"), 100);
+        },
+
+        playSplash: function() {
+            if (!this.enabled || !this.initialized) return;
+            this.noiseSynth.triggerAttackRelease("8n");
+            this.sfxSynth.triggerAttackRelease("G2", "4n"); // Suara bass kecebur
+        },
+
+        playCorrect: function() {
+            if (!this.enabled || !this.initialized) return;
+            this.sfxSynth.triggerAttackRelease(["C5", "E5", "G5"], "4n");
+        },
+
+        playWrong: function() {
+            if (!this.enabled || !this.initialized) return;
+            this.sfxSynth.triggerAttackRelease(["C3", "Eb3", "Gb3"], "2n");
+        },
+        
+        playTimeTick: function() {
+             if (!this.enabled || !this.initialized) return;
+             this.sfxSynth.triggerAttackRelease("A5", "32n", "+0", 0.1);
+        }
+    };
+
+    // --- GAME ENGINE ---
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Konfigurasi Layar
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+
+    window.addEventListener('resize', () => {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+        Game.calculatePositions(); // Hitung ulang posisi jika resize
+    });
+
+    // --- OBJEK GAME ---
+    
+    // Palet Warna
+    const colors = {
+        river: ['#0284c7', '#0369a1', '#075985'], // Biru sungai
+        grass: '#166534', // Hijau rumput daratan
+        lilypad: '#4ade80', // Hijau daun teratai
+        lilypadDark: '#22c55e',
+        frogBody: '#a3e635',
+        frogEye: '#ffffff',
+        wood: '#8b5cf6' // Warna batang pohon alternatif
+    };
+
+    // Entitas Katak
+    const Frog = {
+        x: 0, y: 0,
+        targetY: 0,
+        size: 30,
+        state: 'idle', // idle, jumping, sinking, dead, won
+        jumpProgress: 0,
+        
+        draw: function(ctx) {
+            if(this.state === 'dead' || this.state === 'won') return;
+
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            
+            // Animasi melompat (melengkung ke atas)
+            let jumpOffset = 0;
+            let scale = 1;
+            if (this.state === 'jumping') {
+                // Parabola: sin(progress * PI)
+                const arc = Math.sin(this.jumpProgress * Math.PI);
+                jumpOffset = -arc * 60; // Tinggi lompatan maksimal 60px
+                scale = 1 + (arc * 0.2); // Sedikit membesar saat di udara
+            } else if (this.state === 'sinking') {
+                scale = 1 - this.jumpProgress; // Mengecil saat tenggelam
+                ctx.globalAlpha = 1 - this.jumpProgress;
+                // Rotasi sambil tenggelam
+                ctx.rotate(this.jumpProgress * Math.PI * 2);
+            }
+
+            ctx.translate(0, jumpOffset);
+            ctx.scale(scale, scale);
+
+            // Gambar Katak (Tampak Atas)
+            const s = this.size;
+            
+            // Kaki belakang
+            ctx.fillStyle = colors.frogBody;
+            ctx.beginPath(); ctx.ellipse(-s*0.4, s*0.4, s*0.3, s*0.15, Math.PI/4, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(s*0.4, s*0.4, s*0.3, s*0.15, -Math.PI/4, 0, Math.PI*2); ctx.fill();
+            
+            // Kaki depan
+            ctx.beginPath(); ctx.ellipse(-s*0.3, -s*0.3, s*0.2, s*0.1, -Math.PI/4, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(s*0.3, -s*0.3, s*0.2, s*0.1, Math.PI/4, 0, Math.PI*2); ctx.fill();
+
+            // Badan utama
+            ctx.beginPath();
+            ctx.ellipse(0, 0, s*0.45, s*0.55, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#65a30d';
+            ctx.stroke();
+
+            // Mata
+            ctx.fillStyle = colors.frogEye;
+            ctx.beginPath(); ctx.arc(-s*0.2, -s*0.4, s*0.15, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(s*0.2, -s*0.4, s*0.15, 0, Math.PI*2); ctx.fill();
+            
+            // Pupil
+            ctx.fillStyle = 'black';
+            ctx.beginPath(); ctx.arc(-s*0.2, -s*0.45, s*0.05, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(s*0.2, -s*0.45, s*0.05, 0, Math.PI*2); ctx.fill();
+
+            ctx.restore();
+        }
+    };
+
+    // Particles untuk Cipratan Air
+    let particles = [];
+    function createSplash(x, y) {
+        for(let i=0; i<20; i++) {
+            particles.push({
+                x: x + (Math.random() - 0.5) * 40,
+                y: y + (Math.random() - 0.5) * 40,
+                vx: (Math.random() - 0.5) * 4,
+                vy: (Math.random() - 0.5) * 4 - 2,
+                life: 1,
+                size: Math.random() * 4 + 2
+            });
+        }
+    }
+    
+    function drawParticles(ctx) {
+        for(let i = particles.length -1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            p.vy += 0.1; // gravity
+            
+            if(p.life <= 0) {
+                particles.splice(i, 1);
+            } else {
+                ctx.fillStyle = `rgba(255, 255, 255, ${p.life})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+                ctx.fill();
+            }
+        }
+    }
+
+    // --- LOGIKA GAME ---
+    const Game = {
+        state: 'menu', // menu, playing, gameover, victory
+        level: 1,
+        maxLevel: 10, // 10 soal untuk menang
+        score: 0,
+        currentQuestions: [],
+        qIndex: 0,
+        
+        // Layout
+        lanes: [], // Array posisi Y untuk setiap baris (daun teratai)
+        laneHeight: 0,
+        
+        // Timer
+        timeLeft: 15,
+        timerInterval: null,
+        
+        // Lingkungan
+        time: 0,
+
+        calculatePositions: function() {
+            // Membagi tinggi layar menjadi (maxLevel + 2) baris (Start + Soal + Finish)
+            const totalRows = this.maxLevel + 2;
+            this.laneHeight = height / totalRows;
+            
+            this.lanes = [];
+            // Dari bawah (Start) ke atas (Finish)
+            for(let i = 0; i < totalRows; i++) {
+                this.lanes.push(height - (i * this.laneHeight) - (this.laneHeight/2));
+            }
+
+            // Update posisi katak jika sedang tidak animasi
+            if(Frog.state === 'idle') {
+                Frog.x = width / 2;
+                Frog.y = this.lanes[this.level - 1]; // level 1 adalah baris index 0 (Start)
+            }
+        },
+
+        start: async function() {
+            if(document.getElementById('toggle-sound').checked) {
+                await AudioSys.init();
+                AudioSys.playBGM();
+            }
+
+            this.state = 'playing';
+            this.level = 1;
+            this.score = 0;
+            this.currentQuestions = shuffleArray([...bankSoal]).slice(0, this.maxLevel);
+            this.qIndex = 0;
+            
+            // Reset UI
+            document.getElementById('menu-screen').style.display = 'none';
+            document.getElementById('result-screen').style.display = 'none';
+            document.getElementById('hud').style.display = 'flex';
+            this.updateHUD();
+            
+            this.calculatePositions();
+            
+            // Set posisi awal katak
+            Frog.state = 'idle';
+            Frog.x = width / 2;
+            Frog.y = this.lanes[0]; // Baris pertama (bawah)
+
+            this.showNextQuestion();
+        },
+
+        showNextQuestion: function() {
+            if (this.level > this.maxLevel) {
+                this.victory();
+                return;
+            }
+
+            const qData = this.currentQuestions[this.qIndex];
+            document.getElementById('category-badge').innerText = qData.c;
+            document.getElementById('question-text').innerText = qData.q;
+            
+            const optsContainer = document.getElementById('options-container');
+            optsContainer.innerHTML = '';
+            
+            // Buat array opsi dengan index aslinya untuk pengacakan letak tombol
+            let optionsWithIndex = qData.opts.map((opt, i) => ({ text: opt, originalIndex: i }));
+            optionsWithIndex = shuffleArray(optionsWithIndex);
+
+            optionsWithIndex.forEach((optData) => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-option bg-white border-2 border-slate-200 text-slate-800 font-semibold py-3 px-4 rounded-xl shadow-sm text-left flex justify-between items-center hover:border-blue-400 focus:outline-none';
+                
+                // Indikator huruf (A, B, C, D)
+                const spanLetter = document.createElement('span');
+                spanLetter.className = 'bg-slate-100 text-slate-500 rounded px-2 py-1 text-xs mr-3 font-bold';
+                spanLetter.innerText = "•";
+                
+                const spanText = document.createElement('span');
+                spanText.className = 'flex-1';
+                spanText.innerText = optData.text;
+
+                btn.appendChild(spanLetter);
+                btn.appendChild(spanText);
+                
+                btn.onclick = () => this.handleAnswer(optData.originalIndex === qData.a, btn);
+                optsContainer.appendChild(btn);
+            });
+
+            document.getElementById('question-panel').classList.add('active');
+            
+            this.startTimer();
+        },
+
+        startTimer: function() {
+            clearInterval(this.timerInterval);
+            this.timeLeft = 15; // Waktu per soal 15 detik
+            const timerDisplay = document.getElementById('timer-display');
+            timerDisplay.innerText = this.timeLeft;
+            timerDisplay.className = 'text-red-500 font-mono font-bold text-lg bg-red-100 px-2 rounded-md border border-red-200';
+
+            this.timerInterval = setInterval(() => {
+                this.timeLeft--;
+                timerDisplay.innerText = this.timeLeft;
+                
+                if(this.timeLeft <= 5) {
+                    timerDisplay.classList.add('animate-pulse');
+                    AudioSys.playTimeTick();
+                }
+
+                if (this.timeLeft <= 0) {
+                    clearInterval(this.timerInterval);
+                    this.handleAnswer(false, null, true); // Time's up dianggap salah
+                }
+            }, 1000);
+        },
+
+        handleAnswer: function(isCorrect, btnElement, isTimeOut = false) {
+            clearInterval(this.timerInterval);
+            document.getElementById('timer-display').classList.remove('animate-pulse');
+            
+            // Disable semua tombol sementara
+            const btns = document.querySelectorAll('.btn-option');
+            btns.forEach(b => b.disabled = true);
+
+            // Sembunyikan panel soal sementara
+            document.getElementById('question-panel').classList.remove('active');
+
+            if (isCorrect) {
+                // Jawaban Benar
+                if(btnElement) {
+                    btnElement.classList.replace('border-slate-200', 'border-green-500');
+                    btnElement.classList.replace('bg-white', 'bg-green-50');
+                }
+                AudioSys.playCorrect();
+                this.score += 10 + this.timeLeft; // Bonus waktu
+                
+                // Animasi Lompat Maju
+                this.animateFrogJump(this.lanes[this.level], () => {
+                    this.level++;
+                    this.qIndex++;
+                    this.updateHUD();
+                    setTimeout(() => this.showNextQuestion(), 500);
+                });
+
+            } else {
+                // Jawaban Salah
+                if(btnElement) {
+                    btnElement.classList.replace('border-slate-200', 'border-red-500');
+                    btnElement.classList.replace('bg-white', 'bg-red-50');
+                }
+                
+                AudioSys.playWrong();
+                
+                // Tunjukkan jawaban yang benar
+                const correctAnswerIndex = this.currentQuestions[this.qIndex].a;
+                // Kita tidak bisa langsung menandai karena urutan tombol sudah diacak.
+                // Tapi user sudah tahu dia salah.
+
+                // Animasi Lompat ke tempat yang sama lalu tenggelam (kecebur)
+                // Buat offset sedikit Y agar terlihat kecebur
+                const targetY = this.lanes[this.level]; 
+                
+                this.animateFrogJump(targetY, () => {
+                    // Setelah sampai target (daun khayalan), tenggelam
+                    AudioSys.playSplash();
+                    createSplash(Frog.x, targetY);
+                    
+                    Frog.state = 'sinking';
+                    Frog.jumpProgress = 0;
+                    
+                    let sinkAnim = setInterval(() => {
+                        Frog.jumpProgress += 0.05;
+                        if(Frog.jumpProgress >= 1) {
+                            clearInterval(sinkAnim);
+                            Frog.state = 'dead';
+                            setTimeout(() => this.gameOver(isTimeOut ? "Waktu Habis!" : "Jawaban Salah, Katak Kecebur!"), 500);
+                        }
+                    }, 50);
+                });
+            }
+        },
+
+        animateFrogJump: function(targetY, callback) {
+            Frog.state = 'jumping';
+            Frog.jumpProgress = 0;
+            const startY = Frog.y;
+            const dist = targetY - startY;
+            AudioSys.playJump();
+
+            const jumpAnim = setInterval(() => {
+                Frog.jumpProgress += 0.05; // Kecepatan animasi
+                Frog.y = startY + (dist * Frog.jumpProgress);
+
+                if (Frog.jumpProgress >= 1) {
+                    clearInterval(jumpAnim);
+                    Frog.y = targetY;
+                    Frog.state = 'idle';
+                    if(callback) callback();
+                }
+            }, 20); // 50fps
+        },
+
+        updateHUD: function() {
+            document.getElementById('score-display').innerText = this.score;
+            const progress = ((this.level - 1) / this.maxLevel) * 100;
+            document.getElementById('progress-bar').style.width = `${progress}%`;
+        },
+
+        gameOver: function(reason) {
+            this.state = 'gameover';
+            document.getElementById('hud').style.display = 'none';
+            const res = document.getElementById('result-screen');
+            res.style.display = 'block';
+            res.style.borderColor = '#ef4444'; // Red
+            
+            document.getElementById('result-title').innerText = "Gagal!";
+            document.getElementById('result-title').className = "text-3xl font-bold mb-2 text-red-500";
+            document.getElementById('result-message').innerText = reason;
+            document.getElementById('result-score').innerText = this.score;
+        },
+
+        victory: function() {
+            this.state = 'victory';
+            document.getElementById('hud').style.display = 'none';
+            AudioSys.playCorrect();
+            // Bonus tamat
+            this.score += 100;
+            
+            const res = document.getElementById('result-screen');
+            res.style.display = 'block';
+            res.style.borderColor = '#22c55e'; // Green
+            
+            document.getElementById('result-title').innerText = "Luar Biasa!";
+            document.getElementById('result-title').className = "text-3xl font-bold mb-2 text-green-500";
+            document.getElementById('result-message').innerText = "Katak berhasil menyeberang dengan selamat berkat pengetahuan PJOK-mu!";
+            document.getElementById('result-score').innerText = this.score;
+            
+            Frog.state = 'won';
+        }
+    };
+
+    // --- RENDER LOOP ---
+    function drawBackground() {
+        // Gradient Sungai
+        let grad = ctx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, colors.river[0]);
+        grad.addColorStop(0.5, colors.river[1]);
+        grad.addColorStop(1, colors.river[2]);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Garis batas air (animasi ombak tipis)
+        Game.time += 0.05;
+        
+        // Gambar Daratan Bawah (Start)
+        ctx.fillStyle = colors.grass;
+        ctx.beginPath();
+        ctx.rect(0, height - Game.laneHeight, width, Game.laneHeight);
+        ctx.fill();
+        // Rumput dekoratif
+        ctx.fillStyle = '#15803d'; // hijau lebih tua
+        for(let i=0; i<width; i+=40) {
+            ctx.beginPath();
+            ctx.arc(i, height - Game.laneHeight, 15, Math.PI, 0);
+            ctx.fill();
+        }
+
+        // Gambar Daratan Atas (Finish)
+        ctx.fillStyle = colors.grass;
+        ctx.beginPath();
+        ctx.rect(0, 0, width, Game.laneHeight);
+        ctx.fill();
+        for(let i=10; i<width; i+=40) {
+            ctx.beginPath();
+            ctx.arc(i, Game.laneHeight, 15, 0, Math.PI);
+            ctx.fill();
+        }
+    }
+
+    function drawLanes() {
+        if(Game.lanes.length === 0) return;
+
+        const centerX = width / 2;
+        
+        // Lewati index 0 (Start) dan index terakhir (Finish) untuk menggambar Daun Teratai
+        for(let i = 1; i < Game.lanes.length - 1; i++) {
+            const laneY = Game.lanes[i];
+            
+            // Efek mengambang (bobbing)
+            const floatOffset = Math.sin(Game.time + i) * 5;
+            const drawY = laneY + floatOffset;
+
+            // Jika ini adalah baris target (level) tempat katak akan lompat selanjutnya ATAU sudah dilewati
+            // Tampilkan Daun Teratai (seolah rute aman terbuka)
+            
+            // Gambar Daun Teratai utama di tengah jalur
+            if(i <= Game.level) {
+                 drawLilypad(centerX, drawY, 40 + (Math.sin(i)*5));
+            } else {
+                 // Untuk level depan yang belum dicapai, gambar potongan kayu kecil hanyut sebagai rintangan visual (tidak interaktif)
+                 ctx.fillStyle = '#78350f'; // coklat tua
+                 ctx.fillRect(centerX - 30 + Math.sin(Game.time*0.5 + i)*20, drawY - 10, 60, 20);
+            }
+
+            // Dekorasi daun teratai di pinggir secara acak
+            const randOffset = Math.sin(i * 123.45);
+            if(randOffset > 0) {
+                 drawLilypad(centerX - 120 - randOffset*50, drawY + (Math.cos(Game.time+i)*3), 30);
+            } else {
+                 drawLilypad(centerX + 120 - randOffset*50, drawY + (Math.sin(Game.time+i)*3), 35);
+            }
+        }
+    }
+
+    function drawLilypad(x, y, radius) {
+        ctx.save();
+        ctx.translate(x, y);
+        // Sedikit gepeng perspektif
+        ctx.scale(1, 0.7);
+        // Rotasi acak berdasar posisi x
+        ctx.rotate((x % 3) * Math.PI / 4);
+
+        ctx.fillStyle = colors.lilypadDark;
+        ctx.beginPath();
+        ctx.arc(0, 5, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = colors.lilypad;
+        ctx.beginPath();
+        // Potongan pie untuk bentuk daun
+        ctx.arc(0, 0, radius, Math.PI * 0.1, Math.PI * 1.9);
+        ctx.lineTo(0,0);
+        ctx.fill();
+        
+        ctx.restore();
+    }
+
+    // Efek Cuaca (Hujan) untuk suasana
+    const raindrops = [];
+    for(let i=0; i<50; i++) {
+        raindrops.push({
+            x: Math.random() * window.innerWidth,
+            y: Math.random() * window.innerHeight,
+            speed: 5 + Math.random() * 10
+        });
+    }
+
+    function drawRain() {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for(let i=0; i<raindrops.length; i++) {
+            let drop = raindrops[i];
+            ctx.moveTo(drop.x, drop.y);
+            ctx.lineTo(drop.x - 2, drop.y + 10);
+            
+            drop.y += drop.speed;
+            drop.x -= drop.speed * 0.2; // Sedikit miring (angin)
+            
+            if(drop.y > height) {
+                drop.y = -10;
+                drop.x = Math.random() * width + 50; // reset x agak ke kanan
+            }
+        }
+        ctx.stroke();
+    }
+
+    function gameLoop() {
+        ctx.clearRect(0, 0, width, height);
+
+        drawBackground();
+        drawLanes();
+        
+        // Draw Frog
+        if (Game.state === 'playing' || Game.state === 'gameover') {
+            Frog.draw(ctx);
+        } else if (Game.state === 'victory') {
+             // Katak menang menari di finish
+             Frog.x = width/2;
+             Frog.y = Game.lanes[Game.lanes.length-1] + Math.sin(Game.time * 5) * 10;
+             Frog.draw(ctx);
+        }
+
+        drawParticles(ctx);
+        drawRain();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    // --- EVENT LISTENERS ---
+    document.getElementById('btn-start').addEventListener('click', () => {
+        Game.start();
+    });
+
+    document.getElementById('btn-restart').addEventListener('click', () => {
+        Game.start();
+    });
+
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(err => {
+                console.log(`Error attempting to enable full-screen mode: ${err.message}`);
+            });
+        } else {
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        }
+    });
+
+    // Mencegah klik kanan
+    document.addEventListener('contextmenu', event => event.preventDefault());
+
+    // Mulai animasi
+    window.onload = function() {
+        Game.calculatePositions();
+        // Letakkan katak di tengah bawah untuk layar menu
+        Frog.x = width / 2;
+        Frog.y = height - (Game.laneHeight / 2 || 50);
+        gameLoop();
+    };
+
+</script>
+</body>
+</html>
